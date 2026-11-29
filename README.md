@@ -1,165 +1,212 @@
-# Arduino Guitar Humbucker Bobbin Winding Machine
+# FY-180 Humbucker Bobbin Winding Machine – Arduino Upgrade
 
-> A semi-automatic coil winder for guitar humbucker pickup bobbins, with adjustable spindle speed, magnetic-encoder turn counting, and a stepper-driven wire traverse.
+> Upgrading a manual FY-180 coil winder into a semi-automatic machine: TRIAC phase-angle speed control of the 220 V motor, AS5600 magnetic turn counting with auto-stop, a NEMA 17 traverse synchronized to the spindle, and an LCD + keypad user interface, all on an Arduino Uno.
 
 ![Status](https://img.shields.io/badge/status-prototype%20%2F%20in%20progress-yellow)
 ![Platform](https://img.shields.io/badge/platform-Arduino%20Uno-00979D)
 ![Language](https://img.shields.io/badge/language-C%2B%2B-blue)
 
 <!-- TODO: put your best photo of the machine here -->
-![Winding machine prototype](assets/winding-machine/prototype.jpg)
+<!-- ![Winding machine prototype](assets/winding-machine/prototype.jpg) -->
 
 ## 📌 Overview
 
-Hand-winding a humbucker bobbin means laying thousands of turns of very thin magnet wire (≈ 42–43 AWG) evenly across a narrow bobbin. Doing it by hand gives inconsistent turn counts and uneven layers, and both change the pickup's sound.
+A humbucker bobbin needs about 5,000–8,000 turns of 42 AWG (0.064 mm) magnet wire, laid evenly across a 68 mm-wide coil. The stock **FY-180** winder has an AC universal motor (HC-180W) and a carbon-pile foot pedal. Speed control is rough, turns are counted by eye, and the wire is guided by hand, so coils come out inconsistent.
 
-This machine automates the repetitive part:
+This project replaces the foot pedal and manual guiding with an Arduino control system:
 
-- the **spindle** turns the bobbin at a speed the operator sets,
-- an **AS5600 magnetic encoder** counts every turn,
-- a **stepper-driven traverse** moves the wire guide back and forth across the bobbin width in sync with the spindle,
-- the machine **stops automatically** at the target turn count.
-
-## 🎯 Objectives
-
-- Wind to a target turn count set from the keypad (e.g. 5,000 turns)
-- Keep spindle speed adjustable and stable across the run
-- Lay wire evenly by synchronizing the traverse with spindle rotation
-- Make the traverse width adjustable for different bobbin sizes
-- Keep the mains-voltage motor circuit fully isolated from the low-voltage logic
+| Before (stock FY-180) | After (this project) |
+|---|---|
+| Carbon-pile rheostat pedal | TRIAC phase-angle dimmer, 0–100 % speed, live adjust |
+| Count turns by eye / mechanical counter | AS5600 12-bit magnetic encoder, auto-stop at target |
+| Guide wire by hand | NEMA 17 + T8 lead screw traverse, synced to spindle RPM |
+| No settings | Target turns, traverse width, winding mode stored in EEPROM |
+| Pedal only | Relay cut-off, soft-stop, zero-cross watchdog, fuse, E-stop |
 
 ## ⚙️ System Architecture
 
 ```mermaid
-flowchart TD
-    UI["User Interface<br/>Keypad · Rotary Encoder · LCD"] --> MCU["Arduino Uno"]
-    ENC["AS5600 Magnetic Encoder<br/>(turn count / speed)"] -->|I²C| MCU
-    ZC["Zero-Cross Detector<br/>4N25 / 4N35"] -->|interrupt| MCU
-    MCU -->|phase-delayed trigger| OPTO["MOC3021<br/>opto-triac driver"]
-    OPTO --> TRIAC["BTA16-600B TRIAC"]
-    TRIAC --> MOTOR["AC Spindle Motor"]
-    MCU -->|STEP / DIR| DRV["A4988 Driver"]
-    DRV --> STEP["NEMA 17 Stepper"]
-    STEP --> TRAV["Traverse<br/>T8 lead screw + MGN12 rail"]
+flowchart TB
+    subgraph AC["AC 220 V side (isolated)"]
+        direction LR
+        L["220 V AC"] --> F["Fuse 3 A"] --> ES["E-stop switch"] --> RL["Relay"] --> TR["BTA16-600B TRIAC<br/>+ RC snubber"] --> M["HC-180W motor"]
+    end
+    subgraph DC["5 V logic side"]
+        MCU["Arduino Uno"]
+        ENC["AS5600<br/>0x36"]
+        LCD["LCD 16x2<br/>PCF8574 0x27"]
+        KP["4x4 keypad<br/>PCF8574 0x20"]
+        KY["KY-040 encoder"]
+        DRV["A4988"] --> ST["NEMA 17"] --> LS["T8 lead screw<br/>+ MGN12 rail"]
+        EL["Endstops L/R"]
+    end
+    ZC["LTV4N35<br/>zero-cross"] -->|"D2 INT0"| MCU
+    MCU -->|"D3 fire pulse"| OC["MOC3021<br/>opto-triac"] --> TR
+    MCU -->|"D4"| RL
+    ENC -->|"I²C"| MCU
+    MCU -->|"I²C"| LCD
+    KP -->|"I²C"| MCU
+    KY -->|"D9–D11"| MCU
+    MCU -->|"D5 STEP / D6 DIR"| DRV
+    EL -->|"D7 / D8"| MCU
 ```
 
-<!-- TODO: optional — export a cleaner diagram to assets/diagrams/system-block.png -->
+**Isolation:** the Arduino never touches mains directly. The zero-cross signal comes in through the LTV4N35 optocoupler and the TRIAC is triggered through the MOC3021 opto-triac. Power for the logic comes from a 12 V PSU → LM2596 buck → 5 V.
 
-**Isolation boundary:** everything to the right of the MOC3021 and to the left of the 4N25 is at mains potential. The Arduino side never shares a ground with the AC side.
-
-## 🔩 Hardware Components
+## 🔩 Hardware
 
 | Component | Function |
 |---|---|
-| Arduino Uno | Main controller: UI, encoder reading, motor timing |
-| AC motor | Spindle drive (turns the bobbin) |
-| BTA16-600B TRIAC | Switches AC to the spindle motor |
-| MOC3021 | Opto-isolated TRIAC gate driver (random-phase, needed for phase control) |
-| 4N25 / 4N35 | Opto-isolated zero-cross detection for phase-angle timing |
-| AS5600 | Contactless magnetic angle sensor on the spindle → turn count + RPM |
-| NEMA 17 stepper | Traverse drive |
-| A4988 | Stepper driver (microstepping) |
-| T8 lead screw | Converts stepper rotation to linear traverse motion |
-| MGN12 linear guide | Keeps the wire guide aligned and rigid |
-| LCD <!-- TODO: 16x2 / 20x4, I²C? --> | Shows turns, target, speed, traverse width |
-| 4×4 keypad | Enter target turns and parameters |
-| Rotary encoder | Fine speed adjustment while running |
+| Arduino Uno R3 (ATmega328P) | Main controller |
+| HC-180W AC universal motor | Spindle (from the FY-180) |
+| BTA16-600B TRIAC + heatsink | Switches motor current, phase-angle control |
+| EL MOC3021 | Random-phase opto-triac gate driver |
+| LTV4N35 | Zero-cross detector optocoupler |
+| RC snubber 100 Ω + 0.01 µF/400 V | Suppresses inductive spikes across the TRIAC |
+| 5 V relay | Hard cut-off of the motor after soft-stop / on fault |
+| 3 A fuse, 250 VAC toggle switch | Line protection and manual emergency stop |
+| AS5600 + 6×2.5 mm diametric magnet | 4096 positions/rev turn counting and RPM |
+| NEMA 17 + A4988 (1/16 step) | Traverse drive, 3200 steps/rev |
+| T8 lead screw (2 mm pitch) + MGN12 rail 200 mm | Linear traverse, **0.000625 mm/step** |
+| 2 × mechanical endstops | Homing and travel limits |
+| LCD 16×2 (PCF8574 I²C) | Status display |
+| 4×4 keypad via PCF8574 I²C expander | Setpoint entry |
+| KY-040 rotary encoder | Live speed control, long-press start/stop |
+| 12 V 5 A PSU + LM2596 buck | Stepper power and 5 V logic rail |
 
-## 💻 Software & Technologies
+Full pin map, I²C address table and timing constraints: [`docs/firmware-spec.md`](docs/firmware-spec.md)
 
-- **Language:** C/C++ (Arduino framework)
-- **IDE:** Arduino IDE <!-- TODO: or PlatformIO -->
-- **Libraries:** <!-- TODO: e.g. AccelStepper, Keypad, LiquidCrystal_I2C, Wire, AS5600 lib — list the real ones -->
-- **Interfaces:** I²C (AS5600, LCD), GPIO STEP/DIR (A4988), external interrupt (zero-cross)
+## 💻 Firmware
 
-Firmware lives in [`firmware/`](firmware/).
+Arduino C++, split into modules ([`firmware/fy180_winder/`](firmware/fy180_winder/)):
+
+| File | Responsibility |
+|---|---|
+| `fy180_winder.ino` | State machine, EEPROM settings, fault handling |
+| `config.h` | Pins, I²C addresses, mechanical constants, timing limits |
+| `ac_dimmer.*` | Zero-cross ISR, phase-delayed TRIAC firing, soft-stop ramp, relay |
+| `turn_counter.*` | AS5600 polling (5 ms), rollover-safe rev counting, RPM, EEPROM persistence |
+| `traverse.*` | AccelStepper homing, spindle-synced traverse, ramped reversal, scatter mode |
+| `ui.*` | LCD screens, I²C keypad menus, KY-040 speed / long-press |
+
+**Libraries:** Wire, EEPROM, LiquidCrystal_I2C, Keypad + Keypad_I2C, AS5600 (Rob Tillaart), AccelStepper
+
+### State machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> HOMING: power on
+    HOMING --> IDLE: left endstop found
+    HOMING --> FAULT: timeout 30 s
+    IDLE --> RUNNING: long-press 2 s
+    RUNNING --> STOPPING: target reached / long-press
+    STOPPING --> DONE: soft-stop done, relay off (target met)
+    STOPPING --> IDLE: stopped early
+    DONE --> RUNNING: long-press = next coil
+    RUNNING --> FAULT: zero-cross lost > 100 ms
+    FAULT --> HOMING: user clears fault
+```
 
 ## 🔄 Working Principle
 
-1. **Setup:** the operator enters target turns, traverse width and start position on the keypad.
-2. **Speed control:** on each AC zero-cross (from the 4N25), the Arduino waits a delay, then fires the MOC3021 → TRIAC. A shorter delay means more of each half-cycle reaches the motor, so it spins faster. The rotary encoder changes that delay.
-3. **Turn counting:** the AS5600 reads the spindle magnet's absolute angle over I²C. Each 360° wrap counts as one turn. The change in angle over time gives RPM.
-4. **Traverse sync:** the stepper advances a fixed distance per spindle turn (≈ one wire diameter). At each end of the bobbin width it reverses direction, building even layers.
-5. **Stop:** when the count reaches the target, the TRIAC stops firing, the traverse stops, and the LCD shows the final count.
+1. **Speed control (phase angle).** Each AC zero-cross (100 times/s at 50 Hz) triggers an interrupt. After a delay of 1,000–9,000 µs the Arduino sends a 100 µs pulse to the MOC3021, firing the TRIAC for the rest of that half-cycle. A shorter delay gives more power and more speed. The ISR only sets a flag (< 50 µs) so it never blocks.
+2. **Turn counting.** The AS5600 `RAW_ANGLE` register is polled every 5 ms. A wrap from 4095 → 0 counts one turn, and the code handles both directions in case the spindle rocks back on stop. RPM comes from the time between turns. The count is saved to EEPROM every 100 turns so it survives a power cut.
+3. **Traverse sync.** For each spindle revolution the guide moves one wire diameter: 0.064 mm ÷ 0.000625 mm/step ≈ **102 steps/rev**. At each end of the set width (10–80 mm, default 68 mm) the carriage decelerates and reverses with a ramp, which protects the fine wire. *Scatter* mode adds a small random offset per turn for a "vintage" coil.
+4. **Safe stop.** At the target count the TRIAC phase delay is ramped to near-off over ~500 ms, *then* the relay opens. This avoids arcing at the relay contacts. If zero-cross pulses stop for more than 100 ms while the relay is on, the firmware faults and cuts the motor immediately.
 
-<!-- TODO: add a flowchart image of the main loop: assets/diagrams/firmware-flow.png -->
+## 🧪 Testing
 
-## 📐 Circuit
+### Bench tests (one sketch per device)
 
-<!-- TODO: add the schematic once it has been checked. See the safety note below. -->
-![Schematic](assets/diagrams/schematic.png)
+Each part is tested on its own before integration ([`firmware/tests/`](firmware/tests/)):
 
-> ⚠️ **Safety note.** The spindle circuit runs at mains voltage (220 V AC). The schematic here shows opto-isolation between logic and mains (MOC3021 for triggering, 4N25 for zero-cross). It is a learning prototype, not a certified design. Do not build the mains section without proper isolation, fusing, an enclosure, and supervision from someone qualified.
+| # | Sketch | What it checks |
+|---|---|---|
+| 1 | `test_i2c_scan` | All three I²C devices answer at 0x20 / 0x27 / 0x36 |
+| 2 | `test_lcd` | LCD init and screen layout |
+| 3 | `test_keypad` | Every key read correctly through the PCF8574 |
+| 4 | `test_encoder` | KY-040 rotation direction and long-press |
+| 5 | `test_as5600` | Angle reading, turn counting, magnet distance |
+| 6 | `test_stepper` | A4988 stepping, direction, endstops |
+| 7 | `test_triac` | TRIAC firing (with a 60 W bulb load first, not the motor) |
+| 8 | `test_dimmer_full` | Full zero-cross + phase-angle dimming |
+| 9 | `test_dimmer_timer1_v2` | Timer1-based dimmer, revised after bench testing (see below) |
 
-## 📷 Project Gallery
+### Problems found and fixes
 
+| Problem | Cause | Fix |
+|---|---|---|
+| Unstable dimming / false zero-cross triggers | Electrical noise produced extra zero-cross interrupts. The gate pulse was too short to latch the TRIAC reliably <!-- TODO: confirm cause from your own bench notes --> | `test_dimmer_timer1_v2`: Timer1-based firing, longer gate pulse, and a filter that ignores zero-cross events less than 8 ms apart |
+| <!-- TODO: e.g. stepper missed steps at high RPM --> | | |
+
+### Acceptance tests (end-to-end)
+
+<!-- TODO: tick these off and add measured numbers once you run them on the real machine -->
+
+| Test | Expected | Result |
+|---|---|---|
+| Power on | LCD greeting → homing → idle screen | _TODO_ |
+| Set target 5000 (A, 5000, #) | LCD confirms 5000 | _TODO_ |
+| Set traverse 40 mm (B, 40, #) | Width = 40 mm | _TODO_ |
+| Long-press start, rotate encoder | Motor starts, speed changes live | _TODO_ |
+| Wind to target | Counter climbs, traverse reverses without overshoot | _TODO_ |
+| Target reached | ~500 ms slow-down → relay click → DONE summary | _TODO_ |
+| Power cut during RUN | Count restored from EEPROM on reboot | _TODO_ |
+| Turn count accuracy | Within ±0.5 % of reference count | _TODO_ |
+
+The build is tracked phase by phase in [`docs/build-checklist.md`](docs/build-checklist.md).
+
+## 📷 Gallery
+
+<!-- TODO: add photos to assets/winding-machine/ and uncomment
 | | |
 |---|---|
-| ![Full machine](assets/winding-machine/full-machine.jpg) | ![Traverse mechanism](assets/winding-machine/traverse.jpg) |
+| ![Full machine](assets/winding-machine/full-machine.jpg) | ![Traverse](assets/winding-machine/traverse.jpg) |
 | *Full machine* | *Lead screw + MGN12 traverse* |
 | ![Control box](assets/winding-machine/control-box.jpg) | ![Wound bobbin](assets/winding-machine/wound-bobbin.jpg) |
 | *Control electronics* | *Finished bobbin* |
+-->
 
-<!-- TODO: demo video link or GIF -->
-🎥 Demo video: [YOUTUBE_LINK](https://youtube.com/)
+_Photos and demo video coming soon._
 
-## 🧪 Testing & Results
+## ⚠️ Safety Note
 
-<!-- TODO: fill in with numbers you actually measured. Delete rows you did not test. -->
-
-| Test | Expected Result | Actual Result |
-|---|---|---|
-| Turn count accuracy (target 5,000) | ±0.5 % vs. manual/reference count | _TODO_ |
-| Spindle speed range | Adjustable, stable at set speed | _TODO_ RPM min – max |
-| Traverse repeatability | Reverses at the same position every pass | _TODO_ |
-| Layer evenness | No visible bunching at bobbin ends | _TODO_ |
-| Auto-stop at target | Motor stops within a few turns of target | _TODO_ |
-
-### Problems found and how I addressed them
-
-| Problem | Cause (suspected / confirmed) | Fix / Status |
-|---|---|---|
-| Stepper missed steps / ran rough | _TODO_ (e.g. blocking LCD/keypad code delaying step pulses) | _TODO_ |
-| Arduino too slow to do UI + motor timing together | Single-core ATmega, blocking I²C calls | _TODO_ (e.g. non-blocking loop, timer interrupts) |
-| Mechanical misalignment of traverse | _TODO_ | _TODO_ |
+The motor circuit runs at **220 V AC**. This is a learning prototype with opto-isolation, a fuse, an E-stop and a relay cut-off. It is not a certified design. Test the dimmer with a lamp load first. Never work on the AC side while it is plugged in, and use an enclosure.
 
 ## ⚠️ Limitations
 
-- Arduino Uno has limited speed and timers, so UI updates, I²C reads and step generation compete for time
-- Stepper motion is still not fully smooth at some speeds
-- Mechanical alignment of the traverse affects layer quality
-- No enclosure yet, and the mains section is not production-safe
+- The ATmega328P does UI, I²C polling, stepper pulses and TRIAC timing on one core, so timing headroom is tight
+- Turn count is only as good as the magnet alignment and air gap (0.5–3 mm)
+- No enclosure yet, so the mains section is not production-safe
 
 ## 🔮 Future Improvements
 
-- Move to a faster controller (e.g. ESP32 / STM32) or split UI and motion onto separate MCUs
-- Generate step pulses from a hardware timer, not the main loop
-- Saved winding profiles (turns, width, pattern: plain / scatter)
-- Proper enclosure, fuse, E-stop and safety interlock
-- Log each winding run (turns, speed, time) over serial for quality tracking
+- Move to ESP32 / STM32, or split motion and UI across two MCUs
+- Saved winding recipes (turns, width, mode, speed profile) per pickup type
+- Wire-tension sensing
+- Log each coil (turns, time, RPM) over serial/Bluetooth for quality tracking
+- Enclosure with interlock
 
 ## 👨‍💻 My Contribution
 
-<!-- TODO: keep only what you actually did. Interviewers will ask about each line. -->
-- Selected components and integrated the hardware
-- Designed the opto-isolated TRIAC phase-control and zero-cross circuit
-- Wrote the Arduino firmware: UI, turn counting, speed control, traverse sync
-- Built the mechanical traverse (T8 lead screw + MGN12 rail)
-- Tested and debugged the whole system
+<!-- TODO: edit to match exactly what you did. Be ready to explain every line of the firmware in an interview. -->
+- Defined the upgrade: chose all components, designed the isolated TRIAC dimmer, power and sensor wiring
+- Wrote the full hardware specification: pin map, I²C map, timing constraints and safety rules ([`docs/firmware-spec.md`](docs/firmware-spec.md))
+- Developed the firmware **with AI assistance (Claude)** from that specification, then reviewed it and tested it module by module on the hardware
+- Built the mechanical traverse (T8 lead screw + MGN12 rail + endstops)
+- Bench-tested each subsystem and revised the dimmer after finding zero-cross noise
 
 ## 📚 References
 
-<!-- TODO: replace with the exact datasheet links/PDFs you used -->
-- AS5600 Magnetic Rotary Position Sensor – datasheet (ams OSRAM)
-- A4988 Microstepping Motor Driver – datasheet (Allegro MicroSystems)
-- MOC3021 Random-Phase Opto-Triac Driver – datasheet (onsemi / Vishay)
-- BTA16-600B Snubberless TRIAC – datasheet (STMicroelectronics)
-- 4N25 / 4N35 Optocoupler – datasheet (Vishay)
-- <!-- TODO: any tutorials / papers you used -->
+- AS5600 magnetic rotary position sensor – datasheet (ams OSRAM)
+- A4988 microstepping driver – datasheet (Allegro MicroSystems)
+- MOC3021 random-phase opto-triac – datasheet (Everlight / onsemi)
+- BTA16-600B TRIAC – datasheet (STMicroelectronics)
+- LTV4N35 optocoupler – datasheet (Lite-On)
 
 ## 📄 Project Status
 
-`Prototype / In Progress`
+`Prototype / In Progress`: firmware and per-device tests written; end-to-end testing on the machine in progress.
 
 ## 📜 License
 
