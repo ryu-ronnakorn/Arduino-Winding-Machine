@@ -2,7 +2,7 @@
 
 > Upgrading a manual FY-180 coil winder into a semi-automatic machine: TRIAC phase-angle speed control of the 220 V motor, AS5600 magnetic turn counting with auto-stop, a NEMA 17 traverse synchronized to the spindle, and an LCD + keypad user interface, all on an Arduino Uno.
 
-![Status](https://img.shields.io/badge/status-prototype%20%2F%20in%20progress-yellow)
+![Status](https://img.shields.io/badge/status-completed%20prototype-brightgreen)
 ![Platform](https://img.shields.io/badge/platform-Arduino%20Uno-00979D)
 ![Language](https://img.shields.io/badge/language-C%2B%2B-blue)
 
@@ -206,7 +206,7 @@ The motor circuit runs at **220 V AC**. This is a learning prototype with opto-i
 
 ## 📄 Project Status
 
-`Prototype / In Progress`: firmware and per-device tests written; end-to-end testing on the machine in progress.
+`Completed Prototype`: hardware assembled and firmware running on the machine. Measured test results and photos will be added.
 
 ## 📜 License
 
