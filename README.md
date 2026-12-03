@@ -6,8 +6,8 @@
 ![Platform](https://img.shields.io/badge/platform-Arduino%20Uno-00979D)
 ![Language](https://img.shields.io/badge/language-C%2B%2B-blue)
 
-<!-- TODO: put your best photo of the machine here -->
-<!-- ![Winding machine prototype](assets/winding-machine/prototype.jpg) -->
+![Winding machine prototype](assets/winding-machine/prototype.jpg)
+*The completed prototype: FY-180 spindle, stepper-driven wire traverse, and the Arduino control box with LCD and keypad.*
 
 ## 📌 Overview
 
