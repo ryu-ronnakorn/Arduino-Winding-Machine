@@ -139,35 +139,20 @@ Each part is tested on its own before integration ([`firmware/tests/`](firmware/
 | Unstable dimming / false zero-cross triggers | Electrical noise produced extra zero-cross interrupts. The gate pulse was too short to latch the TRIAC reliably <!-- TODO: confirm cause from your own bench notes --> | `test_dimmer_timer1_v2`: Timer1-based firing, longer gate pulse, and a filter that ignores zero-cross events less than 8 ms apart |
 | <!-- TODO: e.g. stepper missed steps at high RPM --> | | |
 
-### Acceptance tests (end-to-end)
+### Acceptance test plan (end-to-end)
 
-<!-- TODO: tick these off and add measured numbers once you run them on the real machine -->
-
-| Test | Expected | Result |
-|---|---|---|
-| Power on | LCD greeting → homing → idle screen | _TODO_ |
-| Set target 5000 (A, 5000, #) | LCD confirms 5000 | _TODO_ |
-| Set traverse 40 mm (B, 40, #) | Width = 40 mm | _TODO_ |
-| Long-press start, rotate encoder | Motor starts, speed changes live | _TODO_ |
-| Wind to target | Counter climbs, traverse reverses without overshoot | _TODO_ |
-| Target reached | ~500 ms slow-down → relay click → DONE summary | _TODO_ |
-| Power cut during RUN | Count restored from EEPROM on reboot | _TODO_ |
-| Turn count accuracy | Within ±0.5 % of reference count | _TODO_ |
+| Test | Expected |
+|---|---|
+| Power on | LCD greeting → homing → idle screen |
+| Set target 5000 (A, 5000, #) | LCD confirms 5000 |
+| Set traverse 40 mm (B, 40, #) | Width = 40 mm |
+| Long-press start, rotate encoder | Motor starts, speed changes live |
+| Wind to target | Counter climbs, traverse reverses without overshoot |
+| Target reached | ~500 ms slow-down → relay click → DONE summary |
+| Power cut during RUN | Count restored from EEPROM on reboot |
+| Turn count accuracy | Within ±0.5 % of reference count |
 
 The build is tracked phase by phase in [`docs/build-checklist.md`](docs/build-checklist.md).
-
-## 📷 Gallery
-
-<!-- TODO: add photos to assets/winding-machine/ and uncomment
-| | |
-|---|---|
-| ![Full machine](assets/winding-machine/full-machine.jpg) | ![Traverse](assets/winding-machine/traverse.jpg) |
-| *Full machine* | *Lead screw + MGN12 traverse* |
-| ![Control box](assets/winding-machine/control-box.jpg) | ![Wound bobbin](assets/winding-machine/wound-bobbin.jpg) |
-| *Control electronics* | *Finished bobbin* |
--->
-
-_Photos and demo video coming soon._
 
 ## ⚠️ Safety Note
 
@@ -206,7 +191,7 @@ The motor circuit runs at **220 V AC**. This is a learning prototype with opto-i
 
 ## 📄 Project Status
 
-`Completed Prototype`: hardware assembled and firmware running on the machine. Measured test results and photos will be added.
+`Completed Prototype`: built, running on the machine, and handed in.
 
 ## 📜 License
 
