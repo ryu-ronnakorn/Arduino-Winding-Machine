@@ -137,7 +137,6 @@ Each part is tested on its own before integration ([`firmware/tests/`](firmware/
 | Problem | Cause | Fix |
 |---|---|---|
 | Unstable dimming / false zero-cross triggers | Electrical noise produced extra zero-cross interrupts. The gate pulse was too short to latch the TRIAC reliably <!-- TODO: confirm cause from your own bench notes --> | `test_dimmer_timer1_v2`: Timer1-based firing, longer gate pulse, and a filter that ignores zero-cross events less than 8 ms apart |
-| <!-- TODO: e.g. stepper missed steps at high RPM --> | | |
 
 ### Acceptance test plan (end-to-end)
 
@@ -174,7 +173,6 @@ The motor circuit runs at **220 V AC**. This is a learning prototype with opto-i
 
 ## 👨‍💻 My Contribution
 
-<!-- TODO: edit to match exactly what you did. Be ready to explain every line of the firmware in an interview. -->
 - Defined the upgrade: chose all components, designed the isolated TRIAC dimmer, power and sensor wiring
 - Wrote the full hardware specification: pin map, I²C map, timing constraints and safety rules ([`docs/firmware-spec.md`](docs/firmware-spec.md))
 - Developed the firmware **with AI assistance (Claude)** from that specification, then reviewed it and tested it module by module on the hardware
